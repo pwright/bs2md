@@ -1,0 +1,317 @@
+#!/usr/bin/env python3
+import argparse
+import json
+import re
+import sys
+from typing import Any, Dict, List, Optional
+
+ANCHOR_RE = re.compile(r'<a\s+id="([^"]+)"></a>')
+TOP_LEVEL_RE = re.compile(r"^<!--\s*bs-md-top-level:\s*(object|array)\s*-->\s*$")
+HEADING_RE = re.compile(r"^(#{1,3})\s+(.*)$")
+STAGE_RE = re.compile(r"^Stage:\s*(\d+)\s*$")
+DEPENDS_RE = re.compile(r"^Depends On:\s*(.+)$")
+SERIES_ID_RE = re.compile(r"^Series ID:\s*(.+)\s*$")
+BACKGROUND_URL_RE = re.compile(r"^Background URL:\s*(.+)\s*$")
+LOGO_RE = re.compile(r"^Logo:\s*(.+)\s*$")
+EXTERNAL_RE = re.compile(r"^External:\s*(.+)\s*$")
+COLOR_RE = re.compile(r"^Color:\s*(.+)\s*$")
+LINK_RE = re.compile(r"\[[^]]*\]\(#([^)]+)\)")
+
+
+def load_json(path: str) -> Any:
+    if path == "-":
+        return json.load(sys.stdin)
+    with open(path, "r", encoding="utf-8") as f:
+        return json.load(f)
+
+
+def load_text(path: str) -> str:
+    if path == "-":
+        return sys.stdin.read()
+    with open(path, "r", encoding="utf-8") as f:
+        return f.read()
+
+
+def normalize_models(data: Any) -> List[Dict[str, Any]]:
+    if isinstance(data, list):
+        return data
+    if isinstance(data, dict):
+        return [data]
+    raise ValueError("Expected a JSON object or array at the top level")
+
+
+def json_to_markdown(models: List[Dict[str, Any]], top_level_kind: str = "array") -> str:
+    lines: List[str] = []
+
+    if top_level_kind == "object":
+        lines.append("<!-- bs-md-top-level: object -->")
+        lines.append("")
+
+    for model in models:
+        mid = model["id"]
+        title = model["title"]
+
+        lines.append(f'<a id="{mid}"></a>')
+        lines.append(f"# {title}")
+        if "seriesId" in model:
+            lines.append(f"Series ID: {model['seriesId']}")
+        if "backgroundUrl" in model:
+            lines.append(f"Background URL: {model['backgroundUrl']}")
+        abstract = model.get("abstract")
+        if "seriesId" in model or "backgroundUrl" in model or abstract:
+            lines.append("")
+        if abstract:
+            lines.append(abstract)
+            lines.append("")
+
+        for category in model.get("categories", []):
+            cid = category["id"]
+            ctitle = category["title"]
+
+            lines.append(f'<a id="{cid}"></a>')
+            lines.append(f"## {ctitle}")
+            lines.append("")
+
+            for item in category.get("items", []):
+                iid = item["id"]
+                iname = item["name"]
+
+                lines.append(f'<a id="{iid}"></a>')
+                lines.append(f"### {iname}")
+
+                if "stage" in item:
+                    lines.append(f"Stage: {item['stage']}")
+                if "logo" in item:
+                    lines.append(f"Logo: {item['logo']}")
+                if "external" in item:
+                    lines.append(f"External: {item['external']}")
+                if "color" in item:
+                    lines.append(f"Color: {item['color']}")
+
+                deps = item.get("deps") or []
+                if deps:
+                    dep_links = ", ".join(f"[{d}](#{d})" for d in deps)
+                    lines.append(f"Depends On: {dep_links}")
+
+                lines.append("")  # blank line after each item
+
+            # optional blank line after category block
+            lines.append("")
+
+        # blank line between models
+        lines.append("")
+
+    # strip trailing blank lines, then add single newline
+    text = "\n".join(lines).rstrip() + "\n"
+    return text
+
+
+def markdown_to_json(text: str) -> Any:
+    models: List[Dict[str, Any]] = []
+    top_level_kind = "array"
+
+    current_model: Optional[Dict[str, Any]] = None
+    current_category: Optional[Dict[str, Any]] = None
+    current_item: Optional[Dict[str, Any]] = None
+    pending_anchor: Optional[str] = None
+    abstract_lines: List[str] = []
+
+    def flush_abstract() -> None:
+        if current_model is None or current_category is not None or current_item is not None:
+            abstract_lines.clear()
+            return
+        abstract = "\n".join(abstract_lines).strip()
+        abstract_lines.clear()
+        if abstract:
+            current_model["abstract"] = abstract
+
+    for raw_line in text.splitlines():
+        line = raw_line.rstrip("\n")
+
+        m = TOP_LEVEL_RE.match(line.strip())
+        if m:
+            top_level_kind = m.group(1)
+            continue
+
+        # Anchor lines: <a id="..."></a>
+        m = ANCHOR_RE.match(line.strip())
+        if m:
+            pending_anchor = m.group(1)
+            continue
+
+        # Headings: #, ##, ###
+        m = HEADING_RE.match(line)
+        if m:
+            level = len(m.group(1))
+            title = m.group(2).strip()
+
+            if level in (1, 2):
+                flush_abstract()
+
+            if pending_anchor is None:
+                raise ValueError(
+                    f"Heading '{title}' has no preceding <a id=\"...\"></a>"
+                )
+
+            if level == 1:
+                current_model = {
+                    "id": pending_anchor,
+                    "title": title,
+                    "categories": [],
+                }
+                models.append(current_model)
+                current_category = None
+                current_item = None
+
+            elif level == 2:
+                if current_model is None:
+                    raise ValueError(
+                        f"Category heading '{title}' before any model heading"
+                    )
+                current_category = {
+                    "id": pending_anchor,
+                    "title": title,
+                    "items": [],
+                }
+                current_model["categories"].append(current_category)
+                current_item = None
+
+            elif level == 3:
+                if current_category is None:
+                    raise ValueError(
+                        f"Item heading '{title}' before any category heading"
+                    )
+                current_item = {
+                    "id": pending_anchor,
+                    "name": title,
+                }
+                current_category["items"].append(current_item)
+
+            pending_anchor = None
+            continue
+
+        # Stage line: Stage: N
+        m = STAGE_RE.match(line.strip())
+        if m and current_item is not None:
+            current_item["stage"] = int(m.group(1))
+            continue
+
+        m = SERIES_ID_RE.match(line.strip())
+        if m and current_model is not None and current_category is None and current_item is None:
+            current_model["seriesId"] = m.group(1)
+            continue
+
+        m = BACKGROUND_URL_RE.match(line.strip())
+        if m and current_model is not None and current_category is None and current_item is None:
+            current_model["backgroundUrl"] = m.group(1)
+            continue
+
+        m = LOGO_RE.match(line.strip())
+        if m and current_item is not None:
+            current_item["logo"] = m.group(1)
+            continue
+
+        m = EXTERNAL_RE.match(line.strip())
+        if m and current_item is not None:
+            current_item["external"] = m.group(1)
+            continue
+
+        m = COLOR_RE.match(line.strip())
+        if m and current_item is not None:
+            current_item["color"] = m.group(1)
+            continue
+
+        # Depends On line: Depends On: [x](#x), [y](#y)
+        m = DEPENDS_RE.match(line.strip())
+        if m and current_item is not None:
+            deps_text = m.group(1)
+            deps = LINK_RE.findall(deps_text)
+            # Only add the field if there were any deps
+            if deps:
+                current_item["deps"] = deps
+            continue
+
+        if current_model is not None and current_category is None and current_item is None:
+            abstract_lines.append(line)
+
+    flush_abstract()
+
+    # If a model has no categories, we still emit categories: [] per schema
+    for model in models:
+        if "categories" not in model:
+            model["categories"] = []
+
+        for category in model["categories"]:
+            if "items" not in category:
+                category["items"] = []
+
+    if top_level_kind == "object":
+        if len(models) != 1:
+            raise ValueError(
+                "Markdown marked as single-object input but produced multiple models"
+            )
+        return models[0]
+
+    return models
+
+
+def main(argv: Optional[List[str]] = None) -> None:
+    parser = argparse.ArgumentParser(
+        description="Round-trip converter between .bs/JSON model data and Markdown."
+    )
+    subparsers = parser.add_subparsers(dest="command", required=True)
+
+    to_md = subparsers.add_parser("to-md", help="Convert .bs/JSON → Markdown")
+    to_md.add_argument(
+        "input",
+        metavar="BS_OR_JSON_IN",
+        help="Input .bs or JSON file (or '-' for stdin)",
+    )
+    to_md.add_argument(
+        "-o",
+        "--output",
+        metavar="MD_OUT",
+        default="-",
+        help="Output Markdown file (default: stdout)",
+    )
+
+    to_json = subparsers.add_parser("to-json", help="Convert Markdown → JSON")
+    to_json.add_argument(
+        "input",
+        metavar="MD_IN",
+        help="Input Markdown file (or '-' for stdin)",
+    )
+    to_json.add_argument(
+        "-o",
+        "--output",
+        metavar="JSON_OUT",
+        default="-",
+        help="Output JSON file (default: stdout)",
+    )
+
+    args = parser.parse_args(argv)
+
+    if args.command == "to-md":
+        data = load_json(args.input)
+        models = normalize_models(data)
+        top_level_kind = "array" if isinstance(data, list) else "object"
+        md = json_to_markdown(models, top_level_kind=top_level_kind)
+        if args.output == "-":
+            sys.stdout.write(md)
+        else:
+            with open(args.output, "w", encoding="utf-8") as f:
+                f.write(md)
+
+    elif args.command == "to-json":
+        text = load_text(args.input)
+        models = markdown_to_json(text)
+        out = json.dumps(models, indent=2)
+        if args.output == "-":
+            sys.stdout.write(out + "\n")
+        else:
+            with open(args.output, "w", encoding="utf-8") as f:
+                f.write(out + "\n")
+
+
+if __name__ == "__main__":
+    main()
