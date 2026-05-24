@@ -161,6 +161,10 @@ def extract_item_bodies(text: str) -> Dict[str, str]:
     return bodies
 
 
+def render_metadata_line(text: str) -> str:
+    return f"{text}  "
+
+
 def json_to_markdown(
     models: List[Dict[str, Any]],
     top_level_kind: str = "array",
@@ -180,9 +184,9 @@ def json_to_markdown(
         lines.append(f'<a id="{mid}"></a>')
         lines.append(f"# {title}")
         if "seriesId" in model:
-            lines.append(f"Series ID: {model['seriesId']}")
+            lines.append(render_metadata_line(f"Series ID: {model['seriesId']}"))
         if "backgroundUrl" in model:
-            lines.append(f"Background URL: {model['backgroundUrl']}")
+            lines.append(render_metadata_line(f"Background URL: {model['backgroundUrl']}"))
         abstract = model.get("abstract")
         if "seriesId" in model or "backgroundUrl" in model or abstract:
             lines.append("")
@@ -206,18 +210,18 @@ def json_to_markdown(
                 lines.append(f"### {iname}")
 
                 if "stage" in item:
-                    lines.append(f"Stage: {item['stage']}")
+                    lines.append(render_metadata_line(f"Stage: {item['stage']}"))
                 if "logo" in item:
-                    lines.append(f"Logo: {item['logo']}")
+                    lines.append(render_metadata_line(f"Logo: {item['logo']}"))
                 if "external" in item:
-                    lines.append(f"External: {item['external']}")
+                    lines.append(render_metadata_line(f"External: {item['external']}"))
                 if "color" in item:
-                    lines.append(f"Color: {item['color']}")
+                    lines.append(render_metadata_line(f"Color: {item['color']}"))
 
                 deps = item.get("deps") or []
                 if deps:
                     dep_links = ", ".join(f"[{d}](#{d})" for d in deps)
-                    lines.append(f"Depends On: {dep_links}")
+                    lines.append(render_metadata_line(f"Depends On: {dep_links}"))
 
                 body = item_bodies.get(iid)
                 if body:
