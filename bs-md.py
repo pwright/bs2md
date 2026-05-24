@@ -40,6 +40,33 @@ def normalize_models(data: Any) -> List[Dict[str, Any]]:
     raise ValueError("Expected a JSON object or array at the top level")
 
 
+def reverse_item_order(data: Any) -> Any:
+    if isinstance(data, list):
+        return [
+            {
+                **model,
+                "categories": [
+                    {
+                        **category,
+                        "items": list(reversed(category.get("items", []))),
+                    }
+                    for category in model.get("categories", [])
+                ],
+            }
+            for model in data
+        ]
+    return {
+        **data,
+        "categories": [
+            {
+                **category,
+                "items": list(reversed(category.get("items", []))),
+            }
+            for category in data.get("categories", [])
+        ],
+    }
+
+
 def json_to_markdown(models: List[Dict[str, Any]], top_level_kind: str = "array") -> str:
     lines: List[str] = []
 
@@ -274,6 +301,11 @@ def main(argv: Optional[List[str]] = None) -> None:
         default="-",
         help="Output Markdown file (default: stdout)",
     )
+    to_md.add_argument(
+        "--reverse",
+        action="store_true",
+        help="Write items in reverse order within each category",
+    )
 
     to_json = subparsers.add_parser("to-json", help="Convert Markdown → JSON")
     to_json.add_argument(
@@ -288,11 +320,18 @@ def main(argv: Optional[List[str]] = None) -> None:
         default="-",
         help="Output JSON file (default: stdout)",
     )
+    to_json.add_argument(
+        "--reverse",
+        action="store_true",
+        help="Reverse parsed item order within each category before writing JSON",
+    )
 
     args = parser.parse_args(argv)
 
     if args.command == "to-md":
         data = load_json(args.input)
+        if args.reverse:
+            data = reverse_item_order(data)
         models = normalize_models(data)
         top_level_kind = "array" if isinstance(data, list) else "object"
         md = json_to_markdown(models, top_level_kind=top_level_kind)
@@ -305,6 +344,8 @@ def main(argv: Optional[List[str]] = None) -> None:
     elif args.command == "to-json":
         text = load_text(args.input)
         models = markdown_to_json(text)
+        if args.reverse:
+            models = reverse_item_order(models)
         out = json.dumps(models, indent=2)
         if args.output == "-":
             sys.stdout.write(out + "\n")

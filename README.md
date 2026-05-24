@@ -21,10 +21,22 @@ Convert `.bs` or JSON to Markdown:
 python3 bs-md.py to-md series.bs -o series.md
 ```
 
+Reverse item order within each category when writing Markdown:
+
+```bash
+python3 bs-md.py to-md series.bs -o series.md --reverse
+```
+
 Convert Markdown back to `.bs`/JSON:
 
 ```bash
 python3 bs-md.py to-json series.md -o roundtrip.bs
+```
+
+If the Markdown represents item order in reverse, restore canonical JSON order on import:
+
+```bash
+python3 bs-md.py to-json series.md -o roundtrip.bs --reverse
 ```
 
 ## Markdown Schema
@@ -61,3 +73,4 @@ Current test cases:
 - `single_model_fixture`: verifies a single Blockscape model round-trips as an object
 - `series_fixture`: verifies a series file round-trips as an array
 - `metadata_and_stage_fixture`: verifies `abstract`, `seriesId`, `backgroundUrl`, `stage`, `deps`, `logo`, `external`, and `color`
+- `reverse_item_order_fixture`: verifies `--reverse` on both `to-md` and `to-json`

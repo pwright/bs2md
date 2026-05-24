@@ -1,0 +1,558 @@
+[
+  {
+    "id": "skuppervms-network-topology",
+    "title": "SkupperVMS network topology",
+    "categories": [
+      {
+        "id": "operator-outcomes",
+        "title": "Operator outcomes",
+        "items": [
+          {
+            "id": "connected-tenants",
+            "name": "Connected tenants",
+            "stage": 4,
+            "deps": [
+              "application-network",
+              "edge-connectivity",
+              "heartbeat-state"
+            ]
+          },
+          {
+            "id": "application-network",
+            "name": "Application network",
+            "stage": 4,
+            "deps": [
+              "backbone",
+              "member-site",
+              "network-credential",
+              "member-invitation",
+              "certificate-lifecycle"
+            ]
+          },
+          {
+            "id": "network-observability",
+            "name": "Network observability",
+            "stage": 4,
+            "deps": [
+              "connected-tenants",
+              "heartbeat-state",
+              "certificate-lifecycle",
+              "web-session"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "core-network-model",
+        "title": "Core network model",
+        "items": [
+          {
+            "id": "backbone",
+            "name": "Backbone",
+            "stage": 3,
+            "deps": [
+              "tls-certificate",
+              "owner"
+            ]
+          },
+          {
+            "id": "interior-site",
+            "name": "Interior site",
+            "stage": 3,
+            "deps": [
+              "backbone",
+              "target-platform",
+              "deployment-state",
+              "heartbeat-state"
+            ]
+          },
+          {
+            "id": "access-point",
+            "name": "Backbone access point",
+            "stage": 3,
+            "deps": [
+              "interior-site",
+              "tls-certificate",
+              "access-point-type"
+            ]
+          },
+          {
+            "id": "inter-router-link",
+            "name": "Inter-router link",
+            "stage": 3,
+            "deps": [
+              "access-point",
+              "interior-site"
+            ]
+          },
+          {
+            "id": "edge-connectivity",
+            "name": "Edge connectivity",
+            "stage": 3,
+            "deps": [
+              "member-site",
+              "access-point",
+              "edge-link"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "membership-and-enrollment",
+        "title": "Membership and enrollment",
+        "items": [
+          {
+            "id": "member-invitation",
+            "name": "Member invitation",
+            "stage": 2,
+            "deps": [
+              "application-network",
+              "claim-access-point",
+              "tls-certificate"
+            ]
+          },
+          {
+            "id": "claim-access-point",
+            "name": "Claim access point",
+            "stage": 2,
+            "deps": [
+              "access-point"
+            ]
+          },
+          {
+            "id": "edge-link",
+            "name": "Edge link",
+            "stage": 2,
+            "deps": [
+              "member-invitation",
+              "access-point"
+            ]
+          },
+          {
+            "id": "member-site",
+            "name": "Member site",
+            "stage": 3,
+            "deps": [
+              "application-network",
+              "member-invitation",
+              "active-access-point",
+              "target-platform",
+              "heartbeat-state"
+            ]
+          },
+          {
+            "id": "active-access-point",
+            "name": "Active access point",
+            "stage": 2,
+            "deps": [
+              "access-point"
+            ]
+          },
+          {
+            "id": "network-credential",
+            "name": "Network credential",
+            "stage": 2,
+            "deps": [
+              "application-network",
+              "tls-certificate"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "security-and-lifecycle",
+        "title": "Security and lifecycle",
+        "items": [
+          {
+            "id": "tls-certificate",
+            "name": "TLS certificate",
+            "stage": 2,
+            "deps": [
+              "certificate-request"
+            ]
+          },
+          {
+            "id": "certificate-request",
+            "name": "Certificate request",
+            "stage": 2,
+            "deps": [
+              "certificate-issuer",
+              "management-controller"
+            ]
+          },
+          {
+            "id": "certificate-issuer",
+            "name": "Certificate issuer chain",
+            "stage": 1,
+            "deps": [
+              "configuration"
+            ]
+          },
+          {
+            "id": "tls-revocation",
+            "name": "TLS client revocation",
+            "stage": 2,
+            "deps": [
+              "tls-certificate"
+            ]
+          },
+          {
+            "id": "certificate-lifecycle",
+            "name": "Certificate lifecycle",
+            "stage": 3,
+            "deps": [
+              "tls-certificate",
+              "certificate-request",
+              "tls-revocation"
+            ]
+          },
+          {
+            "id": "management-controller",
+            "name": "Management controller",
+            "stage": 1,
+            "deps": [
+              "configuration"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "platform-and-governance",
+        "title": "Platform and governance",
+        "items": [
+          {
+            "id": "configuration",
+            "name": "Global configuration",
+            "stage": 1
+          },
+          {
+            "id": "target-platform",
+            "name": "Target platform",
+            "stage": 1
+          },
+          {
+            "id": "access-point-type",
+            "name": "Access point type",
+            "stage": 1
+          },
+          {
+            "id": "deployment-state",
+            "name": "Deployment state",
+            "stage": 1
+          },
+          {
+            "id": "heartbeat-state",
+            "name": "Heartbeat state",
+            "stage": 1
+          },
+          {
+            "id": "owner",
+            "name": "Ownership",
+            "stage": 1,
+            "deps": [
+              "user"
+            ]
+          },
+          {
+            "id": "user",
+            "name": "User",
+            "stage": 1
+          },
+          {
+            "id": "web-session",
+            "name": "Web session",
+            "stage": 1,
+            "deps": [
+              "user"
+            ]
+          }
+        ]
+      }
+    ],
+    "abstract": "Network-topology view of SkupperVMS, covering backbone routing, access, membership, certificates, and operational state."
+  },
+  {
+    "id": "skuppervms-application-topology",
+    "title": "SkupperVMS application topology",
+    "categories": [
+      {
+        "id": "user-outcomes",
+        "title": "User outcomes",
+        "items": [
+          {
+            "id": "composed-application",
+            "name": "Composed application",
+            "stage": 4,
+            "deps": [
+              "application",
+              "root-block",
+              "binding-graph"
+            ]
+          },
+          {
+            "id": "deployed-application",
+            "name": "Deployed application",
+            "stage": 4,
+            "deps": [
+              "composed-application",
+              "deployment-target",
+              "site-data"
+            ]
+          },
+          {
+            "id": "site-specific-config",
+            "name": "Site-specific config",
+            "stage": 4,
+            "deps": [
+              "deployed-application",
+              "site-data",
+              "member-site-context"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "block-library",
+        "title": "Block library",
+        "items": [
+          {
+            "id": "block-type",
+            "name": "Block type",
+            "stage": 1,
+            "deps": [
+              "allocation-model"
+            ]
+          },
+          {
+            "id": "allocation-model",
+            "name": "Allocation model",
+            "stage": 1
+          },
+          {
+            "id": "interface-role",
+            "name": "Interface role",
+            "stage": 1
+          },
+          {
+            "id": "library-block",
+            "name": "Library block",
+            "stage": 2,
+            "deps": [
+              "block-type",
+              "block-body-style",
+              "interface-definition",
+              "block-config"
+            ]
+          },
+          {
+            "id": "block-body-style",
+            "name": "Block body style",
+            "stage": 1
+          },
+          {
+            "id": "block-config",
+            "name": "Block config and body",
+            "stage": 1
+          },
+          {
+            "id": "interface-definition",
+            "name": "Interface definition",
+            "stage": 2,
+            "deps": [
+              "interface-role",
+              "interface-polarity"
+            ]
+          },
+          {
+            "id": "interface-polarity",
+            "name": "Interface polarity",
+            "stage": 1
+          }
+        ]
+      },
+      {
+        "id": "application-composition",
+        "title": "Application composition",
+        "items": [
+          {
+            "id": "application",
+            "name": "Application",
+            "stage": 3,
+            "deps": [
+              "root-block",
+              "instance-block",
+              "binding-graph",
+              "application-lifecycle"
+            ]
+          },
+          {
+            "id": "root-block",
+            "name": "Root block",
+            "stage": 2,
+            "deps": [
+              "library-block"
+            ]
+          },
+          {
+            "id": "instance-block",
+            "name": "Instance block",
+            "stage": 3,
+            "deps": [
+              "application",
+              "library-block",
+              "instance-config",
+              "instance-metadata"
+            ]
+          },
+          {
+            "id": "instance-config",
+            "name": "Instance config",
+            "stage": 1
+          },
+          {
+            "id": "instance-metadata",
+            "name": "Instance metadata",
+            "stage": 1
+          },
+          {
+            "id": "binding-graph",
+            "name": "Binding graph",
+            "stage": 3,
+            "deps": [
+              "binding",
+              "interface-definition",
+              "instance-block"
+            ]
+          },
+          {
+            "id": "binding",
+            "name": "Binding",
+            "stage": 2,
+            "deps": [
+              "north-interface",
+              "south-interface"
+            ]
+          },
+          {
+            "id": "north-interface",
+            "name": "North interface",
+            "stage": 2,
+            "deps": [
+              "interface-definition",
+              "instance-block"
+            ]
+          },
+          {
+            "id": "south-interface",
+            "name": "South interface",
+            "stage": 2,
+            "deps": [
+              "interface-definition",
+              "instance-block"
+            ]
+          },
+          {
+            "id": "application-lifecycle",
+            "name": "Application lifecycle",
+            "stage": 1
+          }
+        ]
+      },
+      {
+        "id": "deployment-model",
+        "title": "Deployment model",
+        "items": [
+          {
+            "id": "deployment-target",
+            "name": "Deployment target",
+            "stage": 2,
+            "deps": [
+              "application-network-context",
+              "member-site-context"
+            ]
+          },
+          {
+            "id": "application-network-context",
+            "name": "Application network context",
+            "stage": 1
+          },
+          {
+            "id": "member-site-context",
+            "name": "Member site context",
+            "stage": 1
+          },
+          {
+            "id": "deployment-record",
+            "name": "Deployment record",
+            "stage": 3,
+            "deps": [
+              "application",
+              "deployment-target",
+              "deployment-lifecycle"
+            ]
+          },
+          {
+            "id": "deployment-lifecycle",
+            "name": "Deployment lifecycle",
+            "stage": 1
+          },
+          {
+            "id": "site-data",
+            "name": "Site data",
+            "stage": 3,
+            "deps": [
+              "deployment-record",
+              "member-site-context",
+              "rendered-config"
+            ]
+          },
+          {
+            "id": "rendered-config",
+            "name": "Rendered config",
+            "stage": 2,
+            "deps": [
+              "binding-graph",
+              "instance-block"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "design-ideas",
+        "title": "Design ideas embodied in the schema",
+        "items": [
+          {
+            "id": "reusable-composition",
+            "name": "Reusable composition",
+            "stage": 3,
+            "deps": [
+              "library-block",
+              "root-block",
+              "instance-block"
+            ]
+          },
+          {
+            "id": "typed-connections",
+            "name": "Typed connections",
+            "stage": 3,
+            "deps": [
+              "interface-role",
+              "interface-polarity",
+              "binding"
+            ]
+          },
+          {
+            "id": "orthogonal-topologies",
+            "name": "Orthogonal topologies",
+            "stage": 4,
+            "deps": [
+              "composed-application",
+              "deployment-target"
+            ]
+          }
+        ]
+      }
+    ],
+    "abstract": "Application-topology view of SkupperVMS, covering reusable blocks, interfaces, bindings, application composition, and deployment onto a Skupper application network."
+  }
+]

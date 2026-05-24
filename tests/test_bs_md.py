@@ -28,7 +28,7 @@ def canonicalize(value: Any) -> Any:
 class BsMdCliTest(unittest.TestCase):
     maxDiff = None
 
-    def run_case(self, name: str, data: Any) -> None:
+    def run_case(self, name: str, data: Any, reverse: bool = False) -> None:
         case_dir = BUILD_DIR / name
         shutil.rmtree(case_dir, ignore_errors=True)
         bs_to_md_dir = case_dir / "bs-to-md"
@@ -43,14 +43,20 @@ class BsMdCliTest(unittest.TestCase):
 
         input_bs.write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8")
 
+        to_md_cmd = [sys.executable, str(SCRIPT), "to-md", str(input_bs), "-o", str(output_md)]
+        to_json_cmd = [sys.executable, str(SCRIPT), "to-json", str(roundtrip_md), "-o", str(roundtrip_bs)]
+        if reverse:
+            to_md_cmd.append("--reverse")
+            to_json_cmd.append("--reverse")
+
         subprocess.run(
-            [sys.executable, str(SCRIPT), "to-md", str(input_bs), "-o", str(output_md)],
+            to_md_cmd,
             check=True,
             cwd=ROOT,
         )
         shutil.copyfile(output_md, roundtrip_md)
         subprocess.run(
-            [sys.executable, str(SCRIPT), "to-json", str(roundtrip_md), "-o", str(roundtrip_bs)],
+            to_json_cmd,
             check=True,
             cwd=ROOT,
         )
@@ -102,6 +108,24 @@ class BsMdCliTest(unittest.TestCase):
             ],
         }
         self.run_case("metadata_and_stage_fixture", fixture)
+
+    def test_reverse_item_order_fixture(self) -> None:
+        fixture = {
+            "id": "reverse-model",
+            "title": "Reverse Model",
+            "categories": [
+                {
+                    "id": "ordered-items",
+                    "title": "Ordered Items",
+                    "items": [
+                        {"id": "first", "name": "First", "deps": []},
+                        {"id": "second", "name": "Second", "deps": []},
+                        {"id": "third", "name": "Third", "deps": []},
+                    ],
+                }
+            ],
+        }
+        self.run_case("reverse_item_order_fixture", fixture, reverse=True)
 
 
 if __name__ == "__main__":
