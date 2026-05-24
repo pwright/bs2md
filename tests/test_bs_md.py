@@ -127,6 +127,319 @@ class BsMdCliTest(unittest.TestCase):
         }
         self.run_case("reverse_item_order_fixture", fixture, reverse=True)
 
+    def test_to_md_merges_existing_item_definitions_by_default(self) -> None:
+        case_dir = BUILD_DIR / "merge_existing_md_fixture" / "bs-to-md"
+        shutil.rmtree(case_dir.parent, ignore_errors=True)
+        case_dir.mkdir(parents=True, exist_ok=True)
+
+        input_bs = case_dir / "input.bs"
+        output_md = case_dir / "output.md"
+
+        fixture = {
+            "id": "merge-model",
+            "title": "Merge Model",
+            "categories": [
+                {
+                    "id": "items",
+                    "title": "Items",
+                    "items": [
+                        {
+                            "id": "kept-definition",
+                            "name": "Kept definition",
+                            "stage": 2,
+                            "deps": ["dependency-a"],
+                        },
+                        {
+                            "id": "dependency-a",
+                            "name": "Dependency A",
+                            "stage": 1,
+                            "deps": [],
+                        },
+                    ],
+                }
+            ],
+        }
+        input_bs.write_text(json.dumps(fixture, indent=2) + "\n", encoding="utf-8")
+        output_md.write_text(
+            "\n".join(
+                [
+                    '<a id="merge-model"></a>',
+                    "# Merge Model",
+                    "",
+                    '<a id="items"></a>',
+                    "## Items",
+                    "",
+                    '<a id="kept-definition"></a>',
+                    "### Kept definition",
+                    "Stage: 1",
+                    "",
+                    "Existing definition text should survive.",
+                    "",
+                ]
+            )
+            + "\n",
+            encoding="utf-8",
+        )
+
+        subprocess.run(
+            [sys.executable, str(SCRIPT), "to-md", str(input_bs), "-o", str(output_md)],
+            check=True,
+            cwd=ROOT,
+        )
+
+        merged = output_md.read_text(encoding="utf-8")
+        self.assertIn("Existing definition text should survive.", merged)
+        self.assertIn("Stage: 2", merged)
+        self.assertIn("Depends On: [dependency-a](#dependency-a)", merged)
+
+    def test_to_md_refuses_to_drop_markdown_only_items_by_default(self) -> None:
+        case_dir = BUILD_DIR / "merge_conflict_fixture" / "bs-to-md"
+        shutil.rmtree(case_dir.parent, ignore_errors=True)
+        case_dir.mkdir(parents=True, exist_ok=True)
+
+        input_bs = case_dir / "input.bs"
+        output_md = case_dir / "output.md"
+
+        fixture = {
+            "id": "merge-model",
+            "title": "Merge Model",
+            "categories": [
+                {
+                    "id": "items",
+                    "title": "Items",
+                    "items": [
+                        {"id": "kept-definition", "name": "Kept definition", "deps": []},
+                    ],
+                }
+            ],
+        }
+        input_bs.write_text(json.dumps(fixture, indent=2) + "\n", encoding="utf-8")
+        output_md.write_text(
+            "\n".join(
+                [
+                    '<a id="merge-model"></a>',
+                    "# Merge Model",
+                    "",
+                    '<a id="items"></a>',
+                    "## Items",
+                    "",
+                    '<a id="kept-definition"></a>',
+                    "### Kept definition",
+                    "",
+                    "Definition to keep.",
+                    "",
+                    '<a id="only-in-md"></a>',
+                    "### Only in md",
+                    "",
+                    "This would be deleted.",
+                    "",
+                ]
+            )
+            + "\n",
+            encoding="utf-8",
+        )
+
+        result = subprocess.run(
+            [sys.executable, str(SCRIPT), "to-md", str(input_bs), "-o", str(output_md)],
+            cwd=ROOT,
+            text=True,
+            capture_output=True,
+        )
+
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("Merge would delete Markdown-only item definitions", result.stderr)
+        self.assertIn("only-in-md", result.stderr)
+
+    def test_to_md_can_delete_markdown_only_items_when_explicitly_allowed(self) -> None:
+        case_dir = BUILD_DIR / "merge_conflict_override_fixture" / "bs-to-md"
+        shutil.rmtree(case_dir.parent, ignore_errors=True)
+        case_dir.mkdir(parents=True, exist_ok=True)
+
+        input_bs = case_dir / "input.bs"
+        output_md = case_dir / "output.md"
+
+        fixture = {
+            "id": "merge-model",
+            "title": "Merge Model",
+            "categories": [
+                {
+                    "id": "items",
+                    "title": "Items",
+                    "items": [
+                        {"id": "kept-definition", "name": "Kept definition", "deps": []},
+                    ],
+                }
+            ],
+        }
+        input_bs.write_text(json.dumps(fixture, indent=2) + "\n", encoding="utf-8")
+        output_md.write_text(
+            "\n".join(
+                [
+                    '<a id="merge-model"></a>',
+                    "# Merge Model",
+                    "",
+                    '<a id="items"></a>',
+                    "## Items",
+                    "",
+                    '<a id="kept-definition"></a>',
+                    "### Kept definition",
+                    "",
+                    "Definition to keep.",
+                    "",
+                    '<a id="only-in-md"></a>',
+                    "### Only in md",
+                    "",
+                    "This would be deleted.",
+                    "",
+                ]
+            )
+            + "\n",
+            encoding="utf-8",
+        )
+
+        subprocess.run(
+            [
+                sys.executable,
+                str(SCRIPT),
+                "to-md",
+                str(input_bs),
+                "-o",
+                str(output_md),
+                "--allow-delete-missing-items",
+            ],
+            check=True,
+            cwd=ROOT,
+        )
+
+        merged = output_md.read_text(encoding="utf-8")
+        self.assertIn("Definition to keep.", merged)
+        self.assertNotIn("Only in md", merged)
+
+    def test_to_md_offers_replace_for_one_for_one_item_mismatch(self) -> None:
+        case_dir = BUILD_DIR / "merge_replace_suggestion_fixture" / "bs-to-md"
+        shutil.rmtree(case_dir.parent, ignore_errors=True)
+        case_dir.mkdir(parents=True, exist_ok=True)
+
+        input_bs = case_dir / "input.bs"
+        output_md = case_dir / "output.md"
+
+        fixture = {
+            "id": "merge-model",
+            "title": "Merge Model",
+            "categories": [
+                {
+                    "id": "items",
+                    "title": "Items",
+                    "items": [
+                        {"id": "replacement-item", "name": "Replacement item", "deps": []},
+                    ],
+                }
+            ],
+        }
+        input_bs.write_text(json.dumps(fixture, indent=2) + "\n", encoding="utf-8")
+        output_md.write_text(
+            "\n".join(
+                [
+                    '<a id="merge-model"></a>',
+                    "# Merge Model",
+                    "",
+                    '<a id="items"></a>',
+                    "## Items",
+                    "",
+                    '<a id="only-in-md"></a>',
+                    "### Only in md",
+                    "",
+                    "This should be offered for replacement.",
+                    "",
+                ]
+            )
+            + "\n",
+            encoding="utf-8",
+        )
+
+        result = subprocess.run(
+            [sys.executable, str(SCRIPT), "to-md", str(input_bs), "-o", str(output_md)],
+            cwd=ROOT,
+            text=True,
+            capture_output=True,
+            input="n\n",
+        )
+
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn(
+            "Replace the existing Markdown definition with the new item id? [y/N]:",
+            result.stdout,
+        )
+        self.assertIn("Replacement was declined", result.stderr)
+
+    def test_to_md_can_replace_item_definition(self) -> None:
+        case_dir = BUILD_DIR / "merge_replace_apply_fixture" / "bs-to-md"
+        shutil.rmtree(case_dir.parent, ignore_errors=True)
+        case_dir.mkdir(parents=True, exist_ok=True)
+
+        input_bs = case_dir / "input.bs"
+        output_md = case_dir / "output.md"
+
+        fixture = {
+            "id": "merge-model",
+            "title": "Merge Model",
+            "categories": [
+                {
+                    "id": "items",
+                    "title": "Items",
+                    "items": [
+                        {
+                            "id": "replacement-item",
+                            "name": "Replacement item",
+                            "stage": 2,
+                            "deps": [],
+                        }
+                    ],
+                }
+            ],
+        }
+        input_bs.write_text(json.dumps(fixture, indent=2) + "\n", encoding="utf-8")
+        output_md.write_text(
+            "\n".join(
+                [
+                    '<a id="merge-model"></a>',
+                    "# Merge Model",
+                    "",
+                    '<a id="items"></a>',
+                    "## Items",
+                    "",
+                    '<a id="only-in-md"></a>',
+                    "### Only in md",
+                    "",
+                    "This definition should move to the replacement item.",
+                    "",
+                ]
+            )
+            + "\n",
+            encoding="utf-8",
+        )
+
+        subprocess.run(
+            [
+                sys.executable,
+                str(SCRIPT),
+                "to-md",
+                str(input_bs),
+                "-o",
+                str(output_md),
+            ],
+            input="y\n",
+            text=True,
+            check=True,
+            cwd=ROOT,
+        )
+
+        merged = output_md.read_text(encoding="utf-8")
+        self.assertIn('<a id="replacement-item"></a>', merged)
+        self.assertIn("This definition should move to the replacement item.", merged)
+        self.assertIn("Stage: 2", merged)
+        self.assertNotIn("Only in md", merged)
+
 
 if __name__ == "__main__":
     unittest.main()

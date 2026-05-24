@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 import argparse
 import json
+from pathlib import Path
 import re
 import sys
 from typing import Any, Dict, List, Optional
@@ -67,8 +68,106 @@ def reverse_item_order(data: Any) -> Any:
     }
 
 
-def json_to_markdown(models: List[Dict[str, Any]], top_level_kind: str = "array") -> str:
+def find_default_merge_source(input_path: str, output_path: str) -> Optional[str]:
+    if output_path != "-":
+        output_candidate = Path(output_path)
+        if output_candidate.exists():
+            return str(output_candidate)
+
+    if input_path != "-":
+        input_candidate = Path(input_path).with_suffix(".md")
+        if input_candidate.exists():
+            return str(input_candidate)
+
+    return None
+
+
+def collect_item_ids(data: Any) -> List[str]:
+    models = normalize_models(data)
+    item_ids: List[str] = []
+    for model in models:
+        for category in model.get("categories", []):
+            for item in category.get("items", []):
+                item_ids.append(item["id"])
+    return item_ids
+
+
+def prompt_for_item_replacement(old_item_id: str, new_item_id: str) -> bool:
+    prompt = (
+        f"Markdown has item '{old_item_id}' not present in the input, and the input "
+        f"has new item '{new_item_id}' not present in Markdown.\n"
+        f"Replace the existing Markdown definition with the new item id? [y/N]: "
+    )
+    try:
+        answer = input(prompt)
+    except EOFError as exc:
+        raise ValueError(
+            "Merge found a one-for-one item mismatch but could not prompt for a "
+            "replacement decision. Re-run interactively or use "
+            "--allow-delete-missing-items."
+        ) from exc
+    return answer.strip().lower() in {"y", "yes"}
+
+
+def extract_item_bodies(text: str) -> Dict[str, str]:
+    bodies: Dict[str, str] = {}
+    current_item_id: Optional[str] = None
+    current_body_lines: List[str] = []
+    pending_anchor: Optional[str] = None
+
+    def flush_item() -> None:
+        nonlocal current_item_id, current_body_lines
+        if current_item_id is not None:
+            body = "\n".join(current_body_lines).strip()
+            if body:
+                bodies[current_item_id] = body
+        current_item_id = None
+        current_body_lines = []
+
+    for raw_line in text.splitlines():
+        line = raw_line.rstrip("\n")
+        stripped = line.strip()
+
+        m = ANCHOR_RE.match(stripped)
+        if m:
+            flush_item()
+            pending_anchor = m.group(1)
+            continue
+
+        m = HEADING_RE.match(line)
+        if m:
+            flush_item()
+            level = len(m.group(1))
+            if level == 3 and pending_anchor is not None:
+                current_item_id = pending_anchor
+            pending_anchor = None
+            continue
+
+        if current_item_id is None:
+            continue
+
+        if (
+            STAGE_RE.match(stripped)
+            or DEPENDS_RE.match(stripped)
+            or LOGO_RE.match(stripped)
+            or EXTERNAL_RE.match(stripped)
+            or COLOR_RE.match(stripped)
+        ):
+            continue
+
+        current_body_lines.append(line)
+
+    flush_item()
+    return bodies
+
+
+def json_to_markdown(
+    models: List[Dict[str, Any]],
+    top_level_kind: str = "array",
+    item_bodies: Optional[Dict[str, str]] = None,
+) -> str:
     lines: List[str] = []
+    item_bodies = item_bodies or {}
 
     if top_level_kind == "object":
         lines.append("<!-- bs-md-top-level: object -->")
@@ -119,6 +218,11 @@ def json_to_markdown(models: List[Dict[str, Any]], top_level_kind: str = "array"
                 if deps:
                     dep_links = ", ".join(f"[{d}](#{d})" for d in deps)
                     lines.append(f"Depends On: {dep_links}")
+
+                body = item_bodies.get(iid)
+                if body:
+                    lines.append("")
+                    lines.extend(body.split("\n"))
 
                 lines.append("")  # blank line after each item
 
@@ -306,6 +410,21 @@ def main(argv: Optional[List[str]] = None) -> None:
         action="store_true",
         help="Write items in reverse order within each category",
     )
+    to_md.add_argument(
+        "--merge-from",
+        metavar="EXISTING_MD",
+        help="Preserve item definitions from this Markdown file while updating structure and metadata",
+    )
+    to_md.add_argument(
+        "--no-merge",
+        action="store_true",
+        help="Do not preserve item definitions from an existing Markdown file",
+    )
+    to_md.add_argument(
+        "--allow-delete-missing-items",
+        action="store_true",
+        help="Allow merge to drop item definitions that exist in Markdown but not in the input .bs/JSON",
+    )
 
     to_json = subparsers.add_parser("to-json", help="Convert Markdown → JSON")
     to_json.add_argument(
@@ -332,9 +451,50 @@ def main(argv: Optional[List[str]] = None) -> None:
         data = load_json(args.input)
         if args.reverse:
             data = reverse_item_order(data)
+        item_bodies: Dict[str, str] = {}
+        if not args.no_merge:
+            merge_source = args.merge_from or find_default_merge_source(
+                args.input,
+                args.output,
+            )
+            if merge_source is not None:
+                existing_md = load_text(merge_source)
+                item_bodies = extract_item_bodies(existing_md)
+                bs_item_ids = set(collect_item_ids(data))
+                md_item_ids = set(item_bodies.keys())
+                missing_item_ids = sorted(md_item_ids - bs_item_ids)
+                extra_item_ids = sorted(bs_item_ids - md_item_ids)
+                if missing_item_ids and not args.allow_delete_missing_items:
+                    if len(missing_item_ids) == 1 and len(extra_item_ids) == 1:
+                        should_replace = prompt_for_item_replacement(
+                            missing_item_ids[0],
+                            extra_item_ids[0],
+                        )
+                        if should_replace:
+                            item_bodies[extra_item_ids[0]] = item_bodies.pop(
+                                missing_item_ids[0]
+                            )
+                            missing_item_ids = []
+                        else:
+                            raise ValueError(
+                                "Merge would delete Markdown-only item definitions: "
+                                + ", ".join(missing_item_ids)
+                                + ". Replacement was declined. Re-run with "
+                                "--allow-delete-missing-items to continue anyway."
+                            )
+                    if missing_item_ids:
+                        raise ValueError(
+                            "Merge would delete Markdown-only item definitions: "
+                            + ", ".join(missing_item_ids)
+                            + ". Re-run with --allow-delete-missing-items to continue."
+                        )
         models = normalize_models(data)
         top_level_kind = "array" if isinstance(data, list) else "object"
-        md = json_to_markdown(models, top_level_kind=top_level_kind)
+        md = json_to_markdown(
+            models,
+            top_level_kind=top_level_kind,
+            item_bodies=item_bodies,
+        )
         if args.output == "-":
             sys.stdout.write(md)
         else:
